@@ -49,7 +49,9 @@ cleanup() {
         rm -rf "$TMP_DIR"
     fi
 }
-trap cleanup EXIT INT TERM
+trap cleanup EXIT
+trap 'cleanup; exit 130' INT
+trap 'cleanup; exit 143' TERM
 
 usage() {
     cat <<EOF
@@ -285,24 +287,50 @@ run_docker() {
     fi
 }
 
+install_docker_fallback() {
+    warn "Distro packages did not provide Docker with Compose v2; falling back to https://get.docker.com"
+    [ -n "$TMP_DIR" ] || TMP_DIR="$(mktemp -d)"
+    http_get "https://get.docker.com" > "$TMP_DIR/get-docker.sh" \
+        || die "Failed to download https://get.docker.com. Check network access or install Docker manually: https://docs.docker.com/engine/install/"
+    run_root sh "$TMP_DIR/get-docker.sh" \
+        || die "Docker installation failed. Please install Docker manually: https://docs.docker.com/engine/install/"
+}
+
 ensure_docker() {
     if ! has_cmd docker; then
         info "Docker not found. Installing Docker Engine..."
+        _installed_via_pkg=0
         case "$PKG_MGR" in
+            apt)
+                if pkg_install docker.io docker-compose-v2 >/dev/null 2>&1 \
+                    || pkg_install docker.io docker-compose-plugin >/dev/null 2>&1; then
+                    _installed_via_pkg=1
+                fi
+                ;;
+            dnf|yum)
+                if pkg_install docker docker-compose-plugin >/dev/null 2>&1 \
+                    || pkg_install moby-engine docker-compose-plugin >/dev/null 2>&1; then
+                    _installed_via_pkg=1
+                fi
+                ;;
             pacman)
                 pkg_install docker docker-compose || die "Failed to install Docker via pacman."
+                _installed_via_pkg=1
                 ;;
             apk)
                 pkg_install docker docker-cli-compose || die "Failed to install Docker via apk."
+                _installed_via_pkg=1
                 ;;
-            *)
-                TMP_DIR="$(mktemp -d)"
-                http_get "https://get.docker.com" > "$TMP_DIR/get-docker.sh" \
-                    || die "Failed to download https://get.docker.com. Check network access or install Docker manually: https://docs.docker.com/engine/install/"
-                run_root sh "$TMP_DIR/get-docker.sh" \
-                    || die "Docker installation failed. Please install Docker manually: https://docs.docker.com/engine/install/"
+            zypper)
+                if pkg_install docker docker-compose >/dev/null 2>&1; then
+                    _installed_via_pkg=1
+                fi
                 ;;
         esac
+
+        if [ "$_installed_via_pkg" -ne 1 ] || ! has_cmd docker; then
+            install_docker_fallback
+        fi
         ok "Installed Docker"
 
         _target_user="${SUDO_USER:-$(id -un)}"
@@ -338,7 +366,10 @@ ensure_docker() {
     if ! run_docker compose version >/dev/null 2>&1; then
         info "Docker Compose v2 plugin not found. Installing..."
         case "$PKG_MGR" in
-            apt|dnf|yum)
+            apt)
+                pkg_install docker-compose-v2 || pkg_install docker-compose-plugin || true
+                ;;
+            dnf|yum)
                 pkg_install docker-compose-plugin || true
                 ;;
             pacman)
@@ -347,7 +378,15 @@ ensure_docker() {
             apk)
                 pkg_install docker-cli-compose || true
                 ;;
+            zypper)
+                pkg_install docker-compose || true
+                ;;
         esac
+        if ! run_docker compose version >/dev/null 2>&1; then
+            install_docker_fallback
+            start_docker_daemon
+            sleep 2
+        fi
         run_docker compose version >/dev/null 2>&1 \
             || die "Docker Compose v2 ('docker compose') is required but could not be installed automatically. See https://docs.docker.com/compose/install/"
     fi
@@ -415,7 +454,10 @@ setup_files() {
     info "Setting up deployment files in $INSTALL_DIR..."
     run_fs mkdir -p "$INSTALL_DIR/deploy"
 
-    write_file_as "$INSTALL_DIR/deploy/mosquitto.conf" 644 <<'EOF'
+    if run_fs test -f "$INSTALL_DIR/deploy/mosquitto.conf"; then
+        ok "Existing $INSTALL_DIR/deploy/mosquitto.conf preserved"
+    else
+        write_file_as "$INSTALL_DIR/deploy/mosquitto.conf" 644 <<'EOF'
 # Eclipse Mosquitto 2.x configuration for Docker Compose deployment.
 # By default Mosquitto 2 only listens on localhost inside the container;
 # an explicit listener is required for sibling containers (tesla-apiscraper-rs)
@@ -431,6 +473,7 @@ persistence_location /mosquitto/data/
 allow_anonymous true
 # password_file /mosquitto/config/passwd
 EOF
+    fi
 
     write_file_as "$INSTALL_DIR/docker-compose.yml" 644 <<'EOF'
 services:
@@ -561,6 +604,16 @@ LOG_FORMAT=json
 EOF
         )
         ok "Generated $INSTALL_DIR/.env with a fresh 32-byte DATA_ENCRYPTION_KEY"
+    fi
+
+    # Keep INSTALL_DIR and .env (mode 0600) owned by the invoking non-root user
+    # so `docker compose` works without sudo while keeping secrets private.
+    _invoking_user="${SUDO_USER:-$(id -un)}"
+    if [ -n "$_invoking_user" ] && [ "$_invoking_user" != "root" ] \
+        && { [ "$FS_NEEDS_ROOT" -eq 1 ] || [ "$(id -u)" -eq 0 ]; }; then
+        _invoking_group="$(id -gn "$_invoking_user" 2>/dev/null || printf '%s' "$_invoking_user")"
+        run_root chown -R "${_invoking_user}:${_invoking_group}" "$INSTALL_DIR"
+        run_root chmod 600 "$INSTALL_DIR/.env"
     fi
 }
 
