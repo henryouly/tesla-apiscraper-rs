@@ -30,7 +30,7 @@ INFLUXDB_USERNAME=teslamate
 INFLUXDB_PASSWORD=<strong-password>
 INFLUXDB_DATABASE=tesla
 
-# Optional: to disable MQTT, remove MQTT_HOST and the mosquitto service from docker-compose.yml
+# Optional: to disable MQTT, remove environment.MQTT_HOST, depends_on.mosquitto, and the mosquitto service in docker-compose.yml
 MQTT_HOST=mosquitto
 ```
 

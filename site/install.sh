@@ -84,12 +84,13 @@ parse_args() {
                 shift
                 ;;
             --version)
-                [ "$#" -ge 2 ] || die "--version requires a tag argument"
+                [ "$#" -ge 2 ] && [ -n "$2" ] || die "--version requires a non-empty tag argument"
                 APP_VERSION="$2"
                 shift 2
                 ;;
             --version=*)
                 APP_VERSION="${1#*=}"
+                [ -n "$APP_VERSION" ] || die "--version requires a non-empty tag argument"
                 shift
                 ;;
             --bind)
@@ -116,6 +117,13 @@ parse_args() {
                 ;;
         esac
     done
+
+    [ -n "$INSTALL_DIR" ] || die "Install directory (--dir / INSTALL_DIR) must not be empty"
+    while [ "$INSTALL_DIR" != "/" ] && [ "${INSTALL_DIR%/}" != "$INSTALL_DIR" ]; do
+        INSTALL_DIR="${INSTALL_DIR%/}"
+    done
+    [ "$INSTALL_DIR" != "/" ] || die "Refusing to install into filesystem root '/'"
+    [ -n "$APP_BIND_ADDR" ] || die "Bind address (--bind / APP_BIND_ADDR) must not be empty"
 }
 
 # --- Privilege & package manager helpers --------------------------------------
@@ -540,7 +548,7 @@ INFLUXDB_HTTP_AUTH_ENABLED=false
 INFLUXDB_USERNAME=
 INFLUXDB_PASSWORD=
 
-# MQTT (to disable, remove MQTT_HOST and the mosquitto service from docker-compose.yml)
+# MQTT (to disable, remove environment.MQTT_HOST, depends_on.mosquitto, and the mosquitto service in docker-compose.yml)
 MQTT_HOST=mosquitto
 MQTT_PORT=1883
 MQTT_BASE_TOPIC=teslamate/cars
