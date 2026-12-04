@@ -30,7 +30,7 @@ INFLUXDB_USERNAME=teslamate
 INFLUXDB_PASSWORD=<strong-password>
 INFLUXDB_DATABASE=tesla
 
-# Optional: set MQTT_HOST="" if you do not use Home Assistant / MQTT
+# Optional: to disable MQTT, remove MQTT_HOST and the mosquitto service from docker-compose.yml
 MQTT_HOST=mosquitto
 ```
 

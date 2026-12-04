@@ -10,9 +10,13 @@ REPO="henryouly/tesla-apiscraper-rs"
 DEFAULT_VERSION="v0.4.8"
 INSTALL_DIR="${INSTALL_DIR:-/opt/tesla-apiscraper-rs}"
 APP_VERSION="${APP_VERSION:-}"
-APP_BIND_ADDR="${APP_BIND_ADDR:-127.0.0.1}"
+if [ -n "${APP_BIND_ADDR:-}" ]; then
+    BIND_EXPLICIT=1
+else
+    APP_BIND_ADDR="127.0.0.1"
+    BIND_EXPLICIT=0
+fi
 NO_START="${NO_START:-0}"
-VERSION_EXPLICIT=0
 TMP_DIR=""
 
 # --- Output helpers -----------------------------------------------------------
@@ -82,21 +86,21 @@ parse_args() {
             --version)
                 [ "$#" -ge 2 ] || die "--version requires a tag argument"
                 APP_VERSION="$2"
-                VERSION_EXPLICIT=1
                 shift 2
                 ;;
             --version=*)
                 APP_VERSION="${1#*=}"
-                VERSION_EXPLICIT=1
                 shift
                 ;;
             --bind)
                 [ "$#" -ge 2 ] || die "--bind requires an address argument"
                 APP_BIND_ADDR="$2"
+                BIND_EXPLICIT=1
                 shift 2
                 ;;
             --bind=*)
                 APP_BIND_ADDR="${1#*=}"
+                BIND_EXPLICIT=1
                 shift
                 ;;
             --no-start)
@@ -496,20 +500,27 @@ EOF
 
     if run_fs test -f "$INSTALL_DIR/.env"; then
         ok "Existing $INSTALL_DIR/.env preserved (DATA_ENCRYPTION_KEY untouched)"
-        if [ "$VERSION_EXPLICIT" -eq 1 ]; then
-            _env_tmp="$TMP_DIR/env.tmp"
+        _env_tmp="$TMP_DIR/env.tmp"
+        (
+            umask 077
             run_fs cat "$INSTALL_DIR/.env" > "$_env_tmp"
-            if grep -q '^APP_VERSION=' "$_env_tmp"; then
-                sed "s|^APP_VERSION=.*|APP_VERSION=${APP_VERSION}|" "$_env_tmp" > "$_env_tmp.new"
-                mv "$_env_tmp.new" "$_env_tmp"
-            else
-                printf '\nAPP_VERSION=%s\n' "$APP_VERSION" >> "$_env_tmp"
+        )
+        upsert_env_var "$_env_tmp" "APP_VERSION" "$APP_VERSION"
+        ok "Updated APP_VERSION=$APP_VERSION in $INSTALL_DIR/.env"
+
+        if [ "$BIND_EXPLICIT" -eq 1 ]; then
+            upsert_env_var "$_env_tmp" "APP_BIND_ADDR" "$APP_BIND_ADDR"
+            ok "Updated APP_BIND_ADDR=$APP_BIND_ADDR in $INSTALL_DIR/.env"
+        else
+            _existing_bind="$(read_env_var "$_env_tmp" "APP_BIND_ADDR")"
+            if [ -n "$_existing_bind" ]; then
+                APP_BIND_ADDR="$_existing_bind"
             fi
-            chmod 600 "$_env_tmp"
-            run_fs cp "$_env_tmp" "$INSTALL_DIR/.env"
-            run_fs chmod 600 "$INSTALL_DIR/.env"
-            ok "Updated APP_VERSION=$APP_VERSION in $INSTALL_DIR/.env"
         fi
+
+        chmod 600 "$_env_tmp"
+        run_fs cp "$_env_tmp" "$INSTALL_DIR/.env"
+        run_fs chmod 600 "$INSTALL_DIR/.env"
     else
         _key="$(generate_encryption_key)"
         [ "${#_key}" -eq 64 ] || die "Generated DATA_ENCRYPTION_KEY has unexpected length (${#_key})"
@@ -529,7 +540,7 @@ INFLUXDB_HTTP_AUTH_ENABLED=false
 INFLUXDB_USERNAME=
 INFLUXDB_PASSWORD=
 
-# MQTT (set MQTT_HOST= to disable)
+# MQTT (to disable, remove MQTT_HOST and the mosquitto service from docker-compose.yml)
 MQTT_HOST=mosquitto
 MQTT_PORT=1883
 MQTT_BASE_TOPIC=teslamate/cars
@@ -543,6 +554,51 @@ EOF
         )
         ok "Generated $INSTALL_DIR/.env with a fresh 32-byte DATA_ENCRYPTION_KEY"
     fi
+}
+
+upsert_env_var() {
+    _file="$1"
+    _var="$2"
+    _val="$3"
+    _out="${_file}.new"
+    _found=0
+    : > "$_out"
+    while IFS= read -r _line || [ -n "$_line" ]; do
+        case "$_line" in
+            "${_var}="*)
+                if [ "$_found" -eq 0 ]; then
+                    printf '%s=%s\n' "$_var" "$_val" >> "$_out"
+                    _found=1
+                fi
+                ;;
+            *)
+                printf '%s\n' "$_line" >> "$_out"
+                ;;
+        esac
+    done < "$_file"
+    if [ "$_found" -eq 0 ]; then
+        printf '%s=%s\n' "$_var" "$_val" >> "$_out"
+    fi
+    mv "$_out" "$_file"
+}
+
+read_env_var() {
+    _file="$1"
+    _var="$2"
+    _val=""
+    while IFS= read -r _line || [ -n "$_line" ]; do
+        case "$_line" in
+            "${_var}="*)
+                _val="${_line#*=}"
+                ;;
+        esac
+    done < "$_file"
+    # Strip optional matching single/double quotes
+    case "$_val" in
+        \"*\") _val="${_val#\"}"; _val="${_val%\"}" ;;
+        \'*\') _val="${_val#\'}"; _val="${_val%\'}" ;;
+    esac
+    printf '%s' "$_val"
 }
 
 # --- Start & health check -----------------------------------------------------
@@ -598,8 +654,10 @@ print_summary() {
         printf '\n%bNote:%b Added %s to the docker group. Log out and back in to run docker without sudo.\n' \
             "$C_YELLOW" "$C_RESET" "$ADDED_DOCKER_GROUP"
     fi
-    printf '\n%bManage:%b cd %s && docker compose ps | logs -f | pull && docker compose up -d\n' \
-        "$C_DIM" "$C_RESET" "$INSTALL_DIR"
+    printf '\n%bManage (from %s):%b\n' "$C_DIM" "$INSTALL_DIR" "$C_RESET"
+    printf '  docker compose ps\n'
+    printf '  docker compose logs -f\n'
+    printf '  docker compose pull && docker compose up -d\n'
 }
 
 # --- Main ---------------------------------------------------------------------
