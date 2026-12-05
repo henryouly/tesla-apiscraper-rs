@@ -475,7 +475,10 @@ allow_anonymous true
 EOF
     fi
 
-    write_file_as "$INSTALL_DIR/docker-compose.yml" 644 <<'EOF'
+    if run_fs test -f "$INSTALL_DIR/docker-compose.yml"; then
+        ok "Existing $INSTALL_DIR/docker-compose.yml preserved"
+    else
+        write_file_as "$INSTALL_DIR/docker-compose.yml" 644 <<'EOF'
 services:
   tesla-apiscraper-rs:
     image: ghcr.io/henryouly/tesla-apiscraper-rs:${APP_VERSION:-v0.4.8}
@@ -548,6 +551,7 @@ volumes:
   influxdb-data:
   mosquitto-data:
 EOF
+    fi
 
     if run_fs test -f "$INSTALL_DIR/.env"; then
         ok "Existing $INSTALL_DIR/.env preserved (DATA_ENCRYPTION_KEY untouched)"
