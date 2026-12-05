@@ -59,7 +59,15 @@ Configuration (geo-fences, settings, OAuth tokens) is stored as YAML files on di
 - A Tesla account with API access
 - A Tesla API refresh token
 
-### Running
+### One-Line Install (Linux)
+
+```bash
+curl -fsSL https://henryouly.github.io/tesla-apiscraper-rs/install.sh | sh
+```
+
+The installer checks your Linux environment, installs Docker and Docker Compose if missing, generates a `DATA_ENCRYPTION_KEY`, writes the Compose stack to `/opt/tesla-apiscraper-rs`, and starts the services.
+
+### Manual Setup
 
 ```bash
 # Clone the repository

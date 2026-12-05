@@ -1,0 +1,240 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>tesla-apiscraper-rs</title>
+  <meta name="description" content="Self-hosted Tesla vehicle data logger in Rust. One-command Linux install.">
+  <style>
+    :root {
+      color-scheme: light dark;
+      --bg: #fafafa;
+      --fg: #111111;
+      --muted: #666666;
+      --surface: #ffffff;
+      --border: #e2e2e2;
+      --border-hover: #bcbcbc;
+      --accent: #111111;
+      --accent-fg: #ffffff;
+      --ok: #15803d;
+      --mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace;
+      --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    }
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --bg: #0b0b0c;
+        --fg: #f2f2f3;
+        --muted: #8a8a93;
+        --surface: #141416;
+        --border: #26262a;
+        --border-hover: #3f3f46;
+        --accent: #f2f2f3;
+        --accent-fg: #0b0b0c;
+        --ok: #4ade80;
+      }
+    }
+    * { box-sizing: border-box; }
+    html, body {
+      height: 100%;
+      margin: 0;
+      background: var(--bg);
+      color: var(--fg);
+      font-family: var(--sans);
+      -webkit-font-smoothing: antialiased;
+    }
+    main {
+      min-height: 100%;
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      align-items: center;
+      padding: 2rem 1.25rem;
+    }
+    .wrap {
+      width: 100%;
+      max-width: 680px;
+    }
+    h1 {
+      margin: 0 0 0.5rem;
+      font-family: var(--mono);
+      font-size: 1.35rem;
+      font-weight: 600;
+      letter-spacing: -0.02em;
+    }
+    .tagline {
+      margin: 0 0 1.75rem;
+      color: var(--muted);
+      font-size: 0.98rem;
+      line-height: 1.5;
+    }
+    .cmd-box {
+      display: flex;
+      align-items: center;
+      gap: 0.75rem;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 0.85rem 0.9rem 0.85rem 1.1rem;
+      transition: border-color 0.15s ease;
+    }
+    .cmd-box:hover {
+      border-color: var(--border-hover);
+    }
+    .cmd-code {
+      flex: 1;
+      min-width: 0;
+      overflow-x: auto;
+      white-space: nowrap;
+      font-family: var(--mono);
+      font-size: 0.88rem;
+      line-height: 1.4;
+      color: var(--fg);
+      scrollbar-width: none;
+    }
+    .cmd-code::-webkit-scrollbar { display: none; }
+    .prompt {
+      color: var(--muted);
+      user-select: none;
+      margin-right: 0.5rem;
+    }
+    .copy-btn {
+      flex: 0 0 auto;
+      display: inline-flex;
+      align-items: center;
+      gap: 0.4rem;
+      height: 34px;
+      padding: 0 0.75rem;
+      border-radius: 7px;
+      border: 1px solid var(--border);
+      background: transparent;
+      color: var(--fg);
+      font-family: var(--sans);
+      font-size: 0.82rem;
+      font-weight: 500;
+      cursor: pointer;
+      transition: background 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+    }
+    .copy-btn:hover {
+      background: var(--accent);
+      color: var(--accent-fg);
+      border-color: var(--accent);
+    }
+    .copy-btn:focus-visible {
+      outline: 2px solid var(--fg);
+      outline-offset: 2px;
+    }
+    .copy-btn.copied {
+      color: var(--ok);
+      border-color: var(--ok);
+      background: transparent;
+    }
+    .copy-btn svg {
+      width: 14px;
+      height: 14px;
+      stroke: currentColor;
+      fill: none;
+      stroke-width: 2;
+      stroke-linecap: round;
+      stroke-linejoin: round;
+    }
+    .note {
+      margin: 0.85rem 0 0;
+      color: var(--muted);
+      font-size: 0.82rem;
+    }
+    nav {
+      margin-top: 2.25rem;
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.5rem 1.25rem;
+      font-size: 0.85rem;
+    }
+    nav a {
+      color: var(--muted);
+      text-decoration: none;
+      border-bottom: 1px solid transparent;
+      transition: color 0.15s ease, border-color 0.15s ease;
+    }
+    nav a:hover {
+      color: var(--fg);
+      border-bottom-color: var(--border-hover);
+    }
+  </style>
+</head>
+<body>
+  <main>
+    <div class="wrap">
+      <h1>tesla-apiscraper-rs</h1>
+      <p class="tagline">Self-hosted Tesla vehicle data logger in Rust. InfluxDB v1, MQTT, and native dashboards.</p>
+
+      <div class="cmd-box">
+        <code class="cmd-code" id="install-cmd"><span class="prompt">$</span>curl -fsSL https://henryouly.github.io/tesla-apiscraper-rs/install.sh | sh</code>
+        <button class="copy-btn" id="copy-btn" type="button" aria-label="Copy install command">
+          <svg id="icon-copy" viewBox="0 0 24 24" aria-hidden="true">
+            <rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect>
+            <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path>
+          </svg>
+          <svg id="icon-check" viewBox="0 0 24 24" aria-hidden="true" style="display:none">
+            <polyline points="20 6 9 17 4 12"></polyline>
+          </svg>
+          <span id="copy-label">Copy</span>
+        </button>
+      </div>
+
+      <p class="note">Linux · Checks &amp; installs Docker automatically · Deploys to <code>/opt/tesla-apiscraper-rs</code></p>
+
+      <nav aria-label="Project links">
+        <a href="./install.sh">install.sh</a>
+        <a href="https://github.com/henryouly/tesla-apiscraper-rs">GitHub</a>
+        <a href="https://github.com/henryouly/tesla-apiscraper-rs/blob/main/docs/deployment.md">Deployment Guide</a>
+        <a href="https://github.com/henryouly/tesla-apiscraper-rs/releases">Releases</a>
+      </nav>
+    </div>
+  </main>
+
+  <script>
+    (function () {
+      var CMD = "curl -fsSL https://henryouly.github.io/tesla-apiscraper-rs/install.sh | sh";
+      var btn = document.getElementById("copy-btn");
+      var label = document.getElementById("copy-label");
+      var iconCopy = document.getElementById("icon-copy");
+      var iconCheck = document.getElementById("icon-check");
+      var timer = null;
+
+      function showCopied() {
+        btn.classList.add("copied");
+        label.textContent = "Copied";
+        iconCopy.style.display = "none";
+        iconCheck.style.display = "block";
+        clearTimeout(timer);
+        timer = setTimeout(function () {
+          btn.classList.remove("copied");
+          label.textContent = "Copy";
+          iconCopy.style.display = "block";
+          iconCheck.style.display = "none";
+        }, 2000);
+      }
+
+      function fallbackCopy(text) {
+        var ta = document.createElement("textarea");
+        ta.value = text;
+        ta.setAttribute("readonly", "");
+        ta.style.position = "fixed";
+        ta.style.opacity = "0";
+        document.body.appendChild(ta);
+        ta.select();
+        try { document.execCommand("copy"); showCopied(); } catch (_) {}
+        document.body.removeChild(ta);
+      }
+
+      btn.addEventListener("click", function () {
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          navigator.clipboard.writeText(CMD).then(showCopied, function () { fallbackCopy(CMD); });
+        } else {
+          fallbackCopy(CMD);
+        }
+      });
+    })();
+  </script>
+</body>
+</html>
