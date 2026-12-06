@@ -15,7 +15,7 @@ Recommended production settings in `.env`:
 
 ```dotenv
 # Pin a release tag from GHCR
-APP_VERSION=v0.4.8
+APP_VERSION=v0.4.9
 
 # Keep the app bound to localhost behind a reverse proxy (set 0.0.0.0 only on a trusted LAN)
 APP_BIND_ADDR=127.0.0.1
