@@ -7,7 +7,7 @@
 set -eu
 
 REPO="henryouly/tesla-apiscraper-rs"
-DEFAULT_VERSION="v0.4.8"
+DEFAULT_VERSION="v0.4.9"
 INSTALL_DIR="${INSTALL_DIR:-/opt/tesla-apiscraper-rs}"
 APP_VERSION="${APP_VERSION:-}"
 if [ -n "${APP_BIND_ADDR:-}" ]; then
@@ -481,7 +481,7 @@ EOF
         write_file_as "$INSTALL_DIR/docker-compose.yml" 644 <<'EOF'
 services:
   tesla-apiscraper-rs:
-    image: ghcr.io/henryouly/tesla-apiscraper-rs:${APP_VERSION:-v0.4.8}
+    image: ghcr.io/henryouly/tesla-apiscraper-rs:${APP_VERSION:-v0.4.9}
     container_name: tesla-apiscraper-rs
     restart: unless-stopped
     ports:
@@ -495,8 +495,9 @@ services:
       INFLUXDB_DATABASE: ${INFLUXDB_DATABASE:-tesla}
       MQTT_HOST: ${MQTT_HOST:-mosquitto}
       MQTT_PORT: ${MQTT_PORT:-1883}
-      MQTT_USERNAME: ${MQTT_USERNAME:-}
-      MQTT_PASSWORD: ${MQTT_PASSWORD:-}
+      # Uncomment when enabling authenticated MQTT (empty MQTT_USERNAME is rejected by config validation):
+      # MQTT_USERNAME: ${MQTT_USERNAME}
+      # MQTT_PASSWORD: ${MQTT_PASSWORD}
       MQTT_BASE_TOPIC: ${MQTT_BASE_TOPIC:-teslamate/cars}
       POLL_INTERVAL_SECONDS: ${POLL_INTERVAL_SECONDS:-60}
       STREAMING_ENABLED: ${STREAMING_ENABLED:-false}
